@@ -7,6 +7,7 @@ struct ContentView: View {
     @EnvironmentObject var store: SessionStore
     @State private var menuOpen = false
     @State private var showSession = false
+    @State private var isTestWorkout = false
 
     @State private var showDatabase = false
     @State private var showPrivacyPolicy = false
@@ -39,6 +40,13 @@ struct ContentView: View {
                         .controlSize(.large)
                         .tint(.mint)
                         .foregroundStyle(.black)
+                    Button("Test workout") {
+                        isTestWorkout = true
+                        showSession = true
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(.mint)
                 }
                 Spacer()
             }
@@ -104,7 +112,7 @@ struct ContentView: View {
             }
         }
         .fullScreenCover(isPresented: $showSession) {
-            SessionView()
+            SessionView(isTestWorkout: isTestWorkout)
                 .environmentObject(ble)
                 .environmentObject(store)
         }
@@ -116,6 +124,7 @@ struct ContentView: View {
             menuOpen = true   // not connected yet -> show the Bluetooth menu
             return
         }
+        isTestWorkout = false
         showSession = true
     }
 }
