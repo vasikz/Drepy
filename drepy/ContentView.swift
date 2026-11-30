@@ -8,8 +8,7 @@ struct ContentView: View {
     @State private var menuOpen = false
     @State private var showSession = false
 
-    /// Set to false to try the squat screen without an ESP32 connected.
-    private let requireConnection = true
+    @State private var showPrivacyPolicy = false
     private let menuWidth: CGFloat = 300
 
     var body: some View {
@@ -23,7 +22,7 @@ struct ContentView: View {
                 Image(systemName: "figure.strengthtraining.traditional")
                     .font(.system(size: 64))
                     .foregroundColor(.gray.opacity(0.45))
-                Text(ble.isConnected ? "Tap anywhere to start" : "Swipe right to connect")
+                Text(ble.isConnected ? "Tap to set up a workout" : "Swipe right to connect")
                     .font(.headline)
                     .foregroundColor(.gray)
             }
@@ -36,6 +35,16 @@ struct ContentView: View {
                     .onTapGesture { menuOpen = false }
                     .transition(.opacity)
             }
+
+            VStack {
+                Spacer()
+                Button("Privacy Policy") { showPrivacyPolicy = true }
+                    .padding()
+            }
+            .frame(maxWidth: .infinity)
+            .opacity(menuOpen ? 0 : 1)
+            .allowsHitTesting(!menuOpen)
+            .accessibilityHidden(menuOpen)
 
             MenuView()
                 .frame(width: menuWidth)
@@ -66,6 +75,23 @@ struct ContentView: View {
             guard connected else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { menuOpen = false }
         }
+        .sheet(isPresented: $showPrivacyPolicy) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Drepy uses the front camera during a workout to count squats and estimate fatigue on your device. This version does not save camera images or send workout data over the internet.")
+                        Text("Drepy sends control commands over Bluetooth to your connected reward box. It keeps a rolling record of up to 30 reward uses on this device to enforce the daily limit. Removing the app deletes its local data.")
+                        Text("Earlier versions could upload workout photos and results. If you used an earlier version, contact the developer to request deletion of that data.")
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .navigationTitle("Privacy Policy")
+                .toolbar {
+                    Button("Done") { showPrivacyPolicy = false }
+                }
+            }
+        }
         .fullScreenCover(isPresented: $showSession) {
             SessionView()
                 .environmentObject(ble)
@@ -75,7 +101,7 @@ struct ContentView: View {
 
     private func handleTap() {
         if menuOpen { menuOpen = false; return }
-        if requireConnection && !ble.isConnected {
+        if !ble.isConnected {
             menuOpen = true   // not connected yet -> show the Bluetooth menu
             return
         }

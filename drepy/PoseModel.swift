@@ -1,6 +1,5 @@
 import AVFoundation
 import Combine
-import CoreImage
 import UIKit
 import Vision
 
@@ -14,6 +13,7 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     @Published private(set) var repCount = 0
     @Published private(set) var effort = 0.0
     @Published private(set) var cameraDenied = false
+    @Published private(set) var cameraUnavailable = false
 
     /// Called on the main thread once, when the engine decides the set is finished.
     var onFinished: ((SessionResult) -> Void)?
@@ -23,7 +23,9 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     private let request = VNDetectHumanBodyPoseRequest()
     private let tracker = SquatTracker()
     private let fatigue = FatiguePredictor()
-    private let ciContext = CIContext()
+
+    // Updated on the main queue to invalidate a pending camera permission callback.
+    private var requestID: UUID?
 
     // Only touched on `queue`
     private var internalPhase: Phase = .countdown
@@ -31,27 +33,37 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     private var smoothed: Double?
     private var configured = false
     private var sessionStart: TimeInterval = 0
-    private var deepestAngle = 999.0
-    private var deepestJPEG: Data?
 
     // MARK: - Lifecycle
 
     func start() {
+        let id = UUID()
+        requestID = id
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-            guard let self else { return }
-            guard granted else {
-                DispatchQueue.main.async { self.cameraDenied = true }
-                return
-            }
-            self.queue.async {
-                self.resetOnQueue()
-                if !self.configured { self.configureSession() }
-                if self.configured && !self.session.isRunning { self.session.startRunning() }
+            DispatchQueue.main.async {
+                guard let self, self.requestID == id else { return }
+                guard granted else {
+                    self.cameraDenied = true
+                    return
+                }
+                self.queue.async {
+                    self.resetOnQueue()
+                    if !self.configured { self.configureSession() }
+                    guard self.configured else {
+                        DispatchQueue.main.async {
+                            if self.requestID == id { self.cameraUnavailable = true }
+                        }
+                        return
+                    }
+                    if !self.session.isRunning { self.session.startRunning() }
+                }
             }
         }
     }
 
     func stop() {
+        requestID = nil
+        onFinished = nil
         queue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning { self.session.stopRunning() }
@@ -62,8 +74,6 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         tracker.reset()
         fatigue.reset()
         smoothed = nil
-        deepestAngle = 999.0
-        deepestJPEG = nil
         internalPhase = .countdown
         activeFrom = ProcessInfo.processInfo.systemUptime + SquatConfig.startupDelay
         DispatchQueue.main.async { [weak self] in
@@ -124,8 +134,6 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
             fatigue.reset()
             smoothed = nil
             sessionStart = now
-            deepestAngle = 999.0
-            deepestJPEG = nil
             DispatchQueue.main.async { [weak self] in self?.phase = .active }
         }
 
@@ -144,12 +152,6 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         let angle: Double? = rawAngle == nil ? nil : smoothed
         tracker.update(kneeAngle: angle, now: now, fatigue: fatigue)
 
-        // Keep a photo of the deepest point of the whole session
-        if let angle, angle < deepestAngle - 2, angle <= SquatConfig.downAngle + 20 {
-            deepestAngle = angle
-            deepestJPEG = jpeg(from: buffer)
-        }
-
         let state = tracker.state
         let reps = tracker.repCount
         let eff = fatigue.fatiguePercent
@@ -157,7 +159,7 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         var result: SessionResult?
         if finished {
             internalPhase = .done
-            result = SessionResult(reps: reps, duration: now - sessionStart, photo: deepestJPEG)
+            result = SessionResult(reps: reps, duration: now - sessionStart)
             queue.async { [weak self] in self?.session.stopRunning() }
         }
 
@@ -171,13 +173,6 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
                 self.onFinished?(result)
             }
         }
-    }
-
-    /// Mirrored like a selfie, small JPEG (~40 KB).
-    private func jpeg(from buffer: CVPixelBuffer) -> Data? {
-        let image = CIImage(cvPixelBuffer: buffer).oriented(.upMirrored)
-        guard let cg = ciContext.createCGImage(image, from: image.extent) else { return nil }
-        return UIImage(cgImage: cg).jpegData(compressionQuality: 0.6)
     }
 
     /// Knee angle of the leg Vision is most confident about.
