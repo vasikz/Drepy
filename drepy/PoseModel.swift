@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import CoreImage
 import UIKit
 import Vision
 
@@ -33,10 +34,14 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     private var smoothed: Double?
     private var configured = false
     private var sessionStart: TimeInterval = 0
+    private var includePhoto = false
+    private var deepestAngle = Double.infinity
+    private var workoutPhoto: Data?
+    private let ciContext = CIContext()
 
     // MARK: - Lifecycle
 
-    func start() {
+    func start(includePhoto: Bool) {
         let id = UUID()
         requestID = id
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
@@ -48,6 +53,7 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
                 }
                 self.queue.async {
                     self.resetOnQueue()
+                    self.includePhoto = includePhoto
                     if !self.configured { self.configureSession() }
                     guard self.configured else {
                         DispatchQueue.main.async {
@@ -67,10 +73,13 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         queue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning { self.session.stopRunning() }
+            self.workoutPhoto = nil
         }
     }
 
     private func resetOnQueue() {
+        deepestAngle = .infinity
+        workoutPhoto = nil
         tracker.reset()
         fatigue.reset()
         smoothed = nil
@@ -152,6 +161,16 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         let angle: Double? = rawAngle == nil ? nil : smoothed
         tracker.update(kneeAngle: angle, now: now, fatigue: fatigue)
 
+        if includePhoto, let angle, angle < deepestAngle,
+           angle <= SquatConfig.downAngle + 20 {
+            let image = CIImage(cvPixelBuffer: buffer).oriented(.upMirrored)
+            if let cgImage = ciContext.createCGImage(image, from: image.extent),
+               let jpeg = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.6) {
+                deepestAngle = angle
+                workoutPhoto = jpeg
+            }
+        }
+
         let state = tracker.state
         let reps = tracker.repCount
         let eff = fatigue.fatiguePercent
@@ -159,7 +178,8 @@ final class PoseModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         var result: SessionResult?
         if finished {
             internalPhase = .done
-            result = SessionResult(reps: reps, duration: now - sessionStart)
+            result = SessionResult(reps: reps, duration: now - sessionStart, photo: workoutPhoto)
+            workoutPhoto = nil
             queue.async { [weak self] in self?.session.stopRunning() }
         }
 

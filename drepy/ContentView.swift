@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var menuOpen = false
     @State private var showSession = false
 
+    @State private var showDatabase = false
     @State private var showPrivacyPolicy = false
     private let menuWidth: CGFloat = 300
 
@@ -46,7 +47,7 @@ struct ContentView: View {
             .allowsHitTesting(!menuOpen)
             .accessibilityHidden(menuOpen)
 
-            MenuView()
+            MenuView { showDatabase = true }
                 .frame(width: menuWidth)
                 .frame(maxHeight: .infinity)
                 .background(
@@ -75,13 +76,14 @@ struct ContentView: View {
             guard connected else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { menuOpen = false }
         }
+        .sheet(isPresented: $showDatabase) { DatabaseView() }
         .sheet(isPresented: $showPrivacyPolicy) {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Drepy uses the front camera during a workout to count squats and estimate fatigue on your device. This version does not save camera images or send workout data over the internet.")
+                        Text("Drepy uses the front camera to count squats on your device. If you connect a database account, you can choose to capture one workout photo and manually upload it with your rep count and duration to private Supabase storage.")
                         Text("Drepy sends control commands over Bluetooth to your connected reward box. It keeps a rolling record of up to 30 reward uses on this device to enforce the daily limit. Removing the app deletes its local data.")
-                        Text("Earlier versions could upload workout photos and results. If you used an earlier version, contact the developer to request deletion of that data.")
+                        Text("Disconnect in the Database menu to clear your sign-in and pending workout from memory. Uploaded data is retained until deleted. Contact the developer to request deletion of current or earlier uploads.")
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,6 +113,7 @@ struct ContentView: View {
 
 /// Side menu with BLE scan / connect.
 struct MenuView: View {
+    let openDatabase: () -> Void
     @EnvironmentObject var ble: BLEManager
 
     var body: some View {
@@ -180,6 +183,10 @@ struct MenuView: View {
                     }
                 }
             }
+
+            Divider()
+            Button(action: openDatabase) { Label("Database", systemImage: "cylinder") }
+                .buttonStyle(.bordered)
 
             Spacer(minLength: 0)
         }

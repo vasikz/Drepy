@@ -1,7 +1,7 @@
 # Drepy Privacy Policy
 
-Drepy uses the front camera during a workout to count squats and estimate fatigue on your device. The app does not save camera images or upload workout data. It does not use analytics, advertising, or tracking.
+Drepy uses the front camera during a workout to count squats and estimate fatigue on your device. Drepy sends control commands over Bluetooth to your connected reward box and keeps up to 30 reward dates locally to enforce the daily limit.
 
-Drepy sends control commands over Bluetooth to your connected reward box. The app keeps the dates of up to 30 reward uses locally to enforce the daily limit. You can remove this local record by removing the app. You can turn off camera or Bluetooth access in iOS Settings at any time.
+Database use is optional. When you connect, Supabase processes your sign-in email and account credentials. If you choose to prepare a workout for upload and then tap Upload, Drepy sends your account ID, rep count, workout duration, and one photo if captured to Supabase. Access to the workout and photo is limited to your account and project administrators. Drepy does not use this data for advertising or tracking.
 
-Earlier versions could upload workout photos and results. If you used an earlier version, contact the developer to request deletion of that data.
+You can discard a prepared workout or disconnect at any time when an upload is idle. Removing the app deletes its local data. Uploaded data is retained until deleted. Contact the developer to request deletion, including for data uploaded by earlier versions. You can revoke camera or Bluetooth access in iOS Settings.

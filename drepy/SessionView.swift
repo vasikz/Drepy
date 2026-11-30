@@ -7,11 +7,13 @@ import UIKit
 /// Results are displayed on the device at the end of the set.
 struct SessionView: View {
     @EnvironmentObject var ble: BLEManager
+    @EnvironmentObject var cloud: WorkoutCloud
     @EnvironmentObject var store: SessionStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = PoseModel()
 
+    @State private var prepareUpload = false
     @State private var started = false
     @State private var boxDisconnected = false
     @State private var result: SessionResult?
@@ -44,8 +46,13 @@ struct SessionView: View {
                 VStack(spacing: 16) {
                     Text("Ready to squat?")
                         .font(.title.bold())
-                    Text("Drepy uses your front camera to count squats on this device. Camera images aren’t saved or uploaded.")
+                    Text("Drepy uses your front camera to count squats on this device.")
                         .multilineTextAlignment(.center)
+                    if cloud.ownerID != nil {
+                        Toggle("Prepare workout stats and one squat photo for upload", isOn: $prepareUpload)
+                        Text("You choose whether to upload from the Database menu after the workout.")
+                            .font(.footnote)
+                    }
                     Button("Start with camera", action: beginWorkout)
                         .buttonStyle(.borderedProminent)
                         .disabled(!ble.isConnected)
@@ -100,6 +107,7 @@ struct SessionView: View {
 
     private func beginWorkout() {
         guard !started, ble.isConnected else { return }
+        let uploadOwner = prepareUpload ? cloud.ownerID : nil
         started = true
         UIApplication.shared.isIdleTimerDisabled = true
         model.onFinished = { res in
@@ -112,13 +120,14 @@ struct SessionView: View {
             } else {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
-            result = res
+            if let uploadOwner { cloud.prepare(res, for: uploadOwner) }
+            result = SessionResult(reps: res.reps, duration: res.duration, photo: nil)
             limitReached = !allowed
             UIApplication.shared.isIdleTimerDisabled = false
             DispatchQueue.main.asyncAfter(deadline: .now() + (allowed ? 2.0 : 3.5)) { dismiss() }
         }
         ble.send("RESET")
-        model.start()
+        model.start(includePhoto: uploadOwner != nil)
     }
 
     private func endCapture() {

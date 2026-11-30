@@ -4,6 +4,7 @@ import Combine
 struct SessionResult {
     let reps: Int
     let duration: TimeInterval
+    let photo: Data?
 }
 
 /// Keeps the reward box's daily rotation count on this device.

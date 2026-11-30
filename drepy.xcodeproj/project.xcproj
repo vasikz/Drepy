@@ -42,7 +42,7 @@
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": "Connects to your Drepy reward box to reset and unlock it during workouts.",
-        "INFOPLIST_KEY_NSCameraUsageDescription": "Uses the front camera to count squats during a workout. Images stay on this device and are not saved.",
+        "INFOPLIST_KEY_NSCameraUsageDescription": "Counts squats with the front camera and can take one workout photo if you choose.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
