@@ -6,6 +6,8 @@ import UIKit
 /// left today it sends ROTATE over BLE; otherwise it tells you the daily limit is used up.
 /// Results are displayed on the device at the end of the set.
 struct SessionView: View {
+    var isTestWorkout = false
+
     @EnvironmentObject var ble: BLEManager
     @EnvironmentObject var cloud: WorkoutCloud
     @EnvironmentObject var store: SessionStore
@@ -44,19 +46,21 @@ struct SessionView: View {
                 }
             } else {
                 VStack(spacing: 16) {
-                    Text("Ready to squat?")
+                    Text(isTestWorkout ? "Test workout" : "Ready to squat?")
                         .font(.title.bold())
                     Text("Drepy uses your front camera to count squats on this device.")
                         .multilineTextAlignment(.center)
-                    if cloud.ownerID != nil && !cloud.hasWorkout && !cloud.busy {
+                    if !isTestWorkout && cloud.ownerID != nil && !cloud.hasWorkout && !cloud.busy {
                         Toggle("Automatically upload this workout and one photo", isOn: $prepareUpload)
                         Text("Rep count, duration, and a photo if captured are sent to your private Supabase account when you finish.")
                             .font(.footnote)
                     }
                     Button("Start with camera", action: beginWorkout)
                         .buttonStyle(.borderedProminent)
-                        .disabled(!ble.isConnected)
-                    Text("Keep the reward box connected during your workout.")
+                        .disabled(!isTestWorkout && !ble.isConnected)
+                    Text(isTestWorkout
+                         ? "Test your squat tracking without a reward box. Results stay on this device."
+                         : "Keep the reward box connected during your workout.")
                         .font(.footnote)
                 }
                 .padding(24)
@@ -84,7 +88,7 @@ struct SessionView: View {
             if model.phase == .done { dismiss() }
         }
         .onChange(of: ble.isConnected) { connected in
-            if !connected && model.phase != .done {
+            if !isTestWorkout && !connected && model.phase != .done {
                 boxDisconnected = true
                 endCapture()
             }
@@ -106,11 +110,16 @@ struct SessionView: View {
     }
 
     private func beginWorkout() {
-        guard !started, ble.isConnected else { return }
-        let uploadOwner = prepareUpload && !cloud.hasWorkout && !cloud.busy ? cloud.ownerID : nil
+        guard !started, isTestWorkout || ble.isConnected else { return }
+        let uploadOwner = !isTestWorkout && prepareUpload && !cloud.hasWorkout && !cloud.busy ? cloud.ownerID : nil
         started = true
         UIApplication.shared.isIdleTimerDisabled = true
         model.onFinished = { res in
+            if isTestWorkout {
+                result = SessionResult(reps: res.reps, duration: res.duration, photo: nil)
+                UIApplication.shared.isIdleTimerDisabled = false
+                return
+            }
             guard ble.isConnected else { return }
             let allowed = store.canRotateToday
             if allowed {
@@ -129,7 +138,7 @@ struct SessionView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             DispatchQueue.main.asyncAfter(deadline: .now() + (allowed ? 2.0 : 3.5)) { dismiss() }
         }
-        ble.send("RESET")
+        if !isTestWorkout { ble.send("RESET") }
         model.start(includePhoto: uploadOwner != nil)
     }
 
