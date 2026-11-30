@@ -33,10 +33,10 @@ struct DatabaseView: View {
                 } else {
                     Section {
                         if cloud.hasWorkout {
-                            Button("Upload prepared workout") { Task { await cloud.upload() } }
+                            Button("Retry workout upload") { Task { await cloud.upload() } }
                             Button("Discard prepared workout", role: .destructive) { cloud.discard() }
                         } else {
-                            Text("Choose to prepare an upload before starting a workout.")
+                            Text("Enable automatic upload on the workout setup screen.")
                         }
                         Button("Disconnect", role: .destructive) { cloud.disconnect() }
                     }

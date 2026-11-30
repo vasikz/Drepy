@@ -48,9 +48,9 @@ struct SessionView: View {
                         .font(.title.bold())
                     Text("Drepy uses your front camera to count squats on this device.")
                         .multilineTextAlignment(.center)
-                    if cloud.ownerID != nil {
-                        Toggle("Prepare workout stats and one squat photo for upload", isOn: $prepareUpload)
-                        Text("You choose whether to upload from the Database menu after the workout.")
+                    if cloud.ownerID != nil && !cloud.hasWorkout && !cloud.busy {
+                        Toggle("Automatically upload this workout and one photo", isOn: $prepareUpload)
+                        Text("Rep count, duration, and a photo if captured are sent to your private Supabase account when you finish.")
                             .font(.footnote)
                     }
                     Button("Start with camera", action: beginWorkout)
@@ -107,7 +107,7 @@ struct SessionView: View {
 
     private func beginWorkout() {
         guard !started, ble.isConnected else { return }
-        let uploadOwner = prepareUpload ? cloud.ownerID : nil
+        let uploadOwner = prepareUpload && !cloud.hasWorkout && !cloud.busy ? cloud.ownerID : nil
         started = true
         UIApplication.shared.isIdleTimerDisabled = true
         model.onFinished = { res in
@@ -120,7 +120,10 @@ struct SessionView: View {
             } else {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
-            if let uploadOwner { cloud.prepare(res, for: uploadOwner) }
+            if let uploadOwner {
+                cloud.prepare(res, for: uploadOwner)
+                Task { await cloud.upload() }
+            }
             result = SessionResult(reps: res.reps, duration: res.duration, photo: nil)
             limitReached = !allowed
             UIApplication.shared.isIdleTimerDisabled = false

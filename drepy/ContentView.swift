@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 
-/// Main page: plain white screen. Swipe right -> Bluetooth menu. Tap the white area -> start squats.
 struct ContentView: View {
     @EnvironmentObject var ble: BLEManager
     @EnvironmentObject var store: SessionStore
@@ -14,21 +13,37 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Color.white
+            LinearGradient(colors: [Color(red: 0.05, green: 0.15, blue: 0.12), .black],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
                 .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { handleTap() }
 
-            VStack(spacing: 12) {
-                Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.system(size: 64))
-                    .foregroundColor(.gray.opacity(0.45))
-                Text(ble.isConnected ? "Tap to set up a workout" : "Swipe right to connect")
-                    .font(.headline)
-                    .foregroundColor(.gray)
+            VStack {
+                HStack {
+                    Text("Drepy").font(.title2.bold())
+                    Spacer()
+                    MenuIcon(symbol: "slider.horizontal.3", label: "Open menu") { menuOpen = true }
+                }
+                Spacer()
+                VStack(spacing: 18) {
+                    Image(systemName: "figure.strengthtraining.traditional")
+                        .font(.system(size: 58, weight: .semibold))
+                        .foregroundStyle(.mint)
+                        .frame(width: 120, height: 120)
+                        .background(Color.mint.opacity(0.13), in: RoundedRectangle(cornerRadius: 32))
+                        .accessibilityHidden(true)
+                    Text("Squat session").font(.largeTitle.bold())
+                    Button(ble.isConnected ? "Set up workout" : "Connect reward box", action: handleTap)
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .tint(.mint)
+                        .foregroundStyle(.black)
+                }
+                Spacer()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(false)
+            .padding(24)
+            .foregroundStyle(.white)
+            .accessibilityHidden(menuOpen)
 
             if menuOpen {
                 Color.black.opacity(0.25)
@@ -37,17 +52,8 @@ struct ContentView: View {
                     .transition(.opacity)
             }
 
-            VStack {
-                Spacer()
-                Button("Privacy Policy") { showPrivacyPolicy = true }
-                    .padding()
-            }
-            .frame(maxWidth: .infinity)
-            .opacity(menuOpen ? 0 : 1)
-            .allowsHitTesting(!menuOpen)
-            .accessibilityHidden(menuOpen)
-
-            MenuView { showDatabase = true }
+            MenuView(openDatabase: { showDatabase = true },
+                     openPrivacy: { showPrivacyPolicy = true })
                 .frame(width: menuWidth)
                 .frame(maxHeight: .infinity)
                 .background(
@@ -59,6 +65,8 @@ struct ContentView: View {
                         .ignoresSafeArea()
                 )
                 .offset(x: menuOpen ? 0 : -(menuWidth + 40))
+                .allowsHitTesting(menuOpen)
+                .accessibilityHidden(!menuOpen)
         }
         .animation(.easeInOut(duration: 0.25), value: menuOpen)
         .gesture(
@@ -81,7 +89,7 @@ struct ContentView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Drepy uses the front camera to count squats on your device. If you connect a database account, you can choose to capture one workout photo and manually upload it with your rep count and duration to private Supabase storage.")
+                        Text("Drepy uses the front camera to count squats on your device. If you connect a database account, you can opt in before a workout to automatically upload one photo, rep count, and duration to private Supabase storage.")
                         Text("Drepy sends control commands over Bluetooth to your connected reward box. It keeps a rolling record of up to 30 reward uses on this device to enforce the daily limit. Removing the app deletes its local data.")
                         Text("Disconnect in the Database menu to clear your sign-in and pending workout from memory. Uploaded data is retained until deleted. Contact the developer to request deletion of current or earlier uploads.")
                     }
@@ -114,6 +122,8 @@ struct ContentView: View {
 /// Side menu with BLE scan / connect.
 struct MenuView: View {
     let openDatabase: () -> Void
+    let openPrivacy: () -> Void
+    @EnvironmentObject private var cloud: WorkoutCloud
     @EnvironmentObject var ble: BLEManager
 
     var body: some View {
@@ -150,14 +160,12 @@ struct MenuView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
 
-                Button("Test servo") { ble.send("ROTATE") }
-                    .buttonStyle(.borderedProminent)
-
-                Button("Disconnect", role: .destructive) { ble.disconnect() }
-                    .buttonStyle(.bordered)
+                HStack {
+                    MenuIcon(symbol: "gearshape", label: "Test servo") { ble.send("ROTATE") }
+                    MenuIcon(symbol: "link.badge.minus", label: "Disconnect reward box") { ble.disconnect() }
+                }
             } else {
-                Button(ble.isScanning ? "Scanning…" : "Scan for devices") { ble.startScan() }
-                    .buttonStyle(.borderedProminent)
+                MenuIcon(symbol: "antenna.radiowaves.left.and.right", label: "Scan for devices") { ble.startScan() }
                     .disabled(ble.isScanning)
 
                 ScrollView {
@@ -185,13 +193,33 @@ struct MenuView: View {
             }
 
             Divider()
-            Button(action: openDatabase) { Label("Database", systemImage: "cylinder") }
-                .buttonStyle(.bordered)
+            HStack {
+                MenuIcon(symbol: cloud.ownerID == nil ? "cylinder" : "cylinder.fill",
+                         label: "Database and workout sync", action: openDatabase)
+                MenuIcon(symbol: "hand.raised", label: "Privacy policy", action: openPrivacy)
+            }
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct MenuIcon: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background(Color.gray.opacity(0.16), in: RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
     }
 }
