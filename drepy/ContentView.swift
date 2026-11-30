@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import LocalAuthentication
 
 struct ContentView: View {
     @EnvironmentObject var ble: BLEManager
@@ -123,6 +124,9 @@ struct ContentView: View {
 struct MenuView: View {
     let openDatabase: () -> Void
     let openPrivacy: () -> Void
+    @State private var authenticatingLoad = false
+    @State private var showLoadError = false
+    @State private var loadError = ""
     @EnvironmentObject private var cloud: WorkoutCloud
     @EnvironmentObject var ble: BLEManager
 
@@ -161,7 +165,10 @@ struct MenuView: View {
                 .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
 
                 HStack {
-                    MenuIcon(symbol: "gearshape", label: "Test servo") { ble.send("ROTATE") }
+                    MenuIcon(symbol: "arrow.clockwise", label: "Load reward box") {
+                        Task { await loadRewardBox() }
+                    }
+                    .disabled(authenticatingLoad)
                     MenuIcon(symbol: "link.badge.minus", label: "Disconnect reward box") { ble.disconnect() }
                 }
             } else {
@@ -204,6 +211,38 @@ struct MenuView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .alert("Load reward box", isPresented: $showLoadError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(loadError)
+        }
+    }
+
+    @MainActor
+    private func loadRewardBox() async {
+        guard ble.isConnected, !authenticatingLoad else { return }
+        authenticatingLoad = true
+        defer { authenticatingLoad = false }
+
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            loadError = "Set an iPhone passcode to use the loading control."
+            showLoadError = true
+            return
+        }
+        do {
+            let approved = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: "Authorize one slow rotation to load the reward box."
+            )
+            guard approved, ble.isConnected else { return }
+            ble.send("LOAD_SLOW")
+        } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
+            return
+        } catch {
+            loadError = "Couldn’t verify your identity. Try again."
+            showLoadError = true
+        }
     }
 }
 
